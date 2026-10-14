@@ -1,0 +1,6 @@
+.deploy-it/last-run.json
+.do-it/
+.env
+.env.*
+.DS_Store
+node_modules/

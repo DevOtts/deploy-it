@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "devotts-deploy-it",
+  "owner": { "name": "DevOtts", "url": "https://github.com/DevOtts" },
+  "description": "deploy-it: deploys as ordered, verified, reversible legs declared in an adapter.",
+  "plugins": [
+    {
+      "name": "deploy-it",
+      "source": "./plugins/deploy-it",
+      "version": "0.1.0",
+      "description": "Run a deploy as an ordered list of legs from .deploy-it/adapter.json: router lock first, canary first, adversarial re-read verify, reverse-order rollback cascade, it-result/1 output. Engine specifics live only in adapters.",
+      "author": { "name": "DevOtts", "url": "https://github.com/DevOtts" },
+      "homepage": "https://github.com/DevOtts/deploy-it",
+      "license": "MIT",
+      "keywords": ["deploy", "rollback", "canary", "verification", "adapter", "claude-code"]
+    }
+  ]
+}
