@@ -1,0 +1,9 @@
+{
+  "schema": "deploy-it-adapter/1",
+  "lock": ".deploy-it/router.lock",
+  "legs": [
+    { "name": "engine-canary-tenant", "command": "./ops/engine-deploy.sh canary", "verify": "./ops/engine-verify.sh canary", "rollback": "./ops/engine-rollback.sh canary", "risk": "low", "target": "tenants/canary" },
+    { "name": "engine-image", "command": "./ops/engine-deploy.sh image", "verify": "./ops/engine-verify.sh image", "rollback": "./ops/engine-rollback.sh image", "risk": "medium", "needs": ["GHCR_TOKEN"] },
+    { "name": "engine-tenants", "command": "./ops/engine-deploy.sh tenants", "verify": "./ops/engine-verify.sh tenants", "rollback": "./ops/engine-rollback.sh tenants", "risk": "high" }
+  ]
+}
