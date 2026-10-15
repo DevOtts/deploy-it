@@ -5,7 +5,7 @@ Claude Code plugin by [DevOtts](https://github.com/DevOtts). A deploy is an orde
 ## Install
 
     /plugin marketplace add DevOtts/deploy-it
-    /plugin install deploy-it
+    /plugin install deploy-it@devotts-deploy-it
 
 ## Use
 
