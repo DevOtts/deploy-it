@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "deploy-it",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Deploy as ordered, verified, reversible legs declared in .deploy-it/adapter.json: router lock first, canary first, adversarial re-read verify, reverse-order rollback cascade (DEPLOYING, PARTIAL_FAILURE, ROLLED_BACK, ESCALATED), it-result/1 output. Engine specifics live only in adapters.",
   "author": { "name": "DevOtts", "url": "https://github.com/DevOtts" },
   "homepage": "https://github.com/DevOtts/deploy-it",
