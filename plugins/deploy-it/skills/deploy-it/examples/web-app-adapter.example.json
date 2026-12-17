@@ -1,6 +1,6 @@
 {
   "schema": "deploy-it-adapter/1",
-  "lock": ".deploy-it/router.lock",
+  "lock": ".do-it/deploy/router.lock",
   "legs": [
     { "name": "canary", "command": "./ops/deploy.sh canary", "verify": "./ops/verify.sh canary", "rollback": "./ops/rollback.sh canary", "risk": "low", "target": "staging/canary" },
     { "name": "image", "command": "./ops/deploy.sh image", "verify": "./ops/verify.sh image", "rollback": "./ops/rollback.sh image", "risk": "medium", "needs": ["REGISTRY_TOKEN"] },
