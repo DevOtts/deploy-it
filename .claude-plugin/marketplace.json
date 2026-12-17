@@ -7,7 +7,7 @@
     {
       "name": "deploy-it",
       "source": "./plugins/deploy-it",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "description": "Run a deploy as an ordered list of legs from .do-it/deploy/adapter.json (a first-run setup interview reads the repo and writes it; nothing deploys during setup): router lock first, canary first, adversarial re-read verify, reverse-order rollback cascade, it-result/1 output. Target-specific steps live only in adapters.",
       "author": { "name": "DevOtts", "url": "https://github.com/DevOtts" },
       "homepage": "https://github.com/DevOtts/deploy-it",

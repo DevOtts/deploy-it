@@ -9,7 +9,8 @@
 //   node deploy-it.mjs run      [--adapter F] --verify-only          runs ONLY each leg's verify; deploys nothing, writes nothing
 //
 // Deploy home: $DO_IT_HOME/deploy, else {repo}/.do-it/deploy (main checkout in a linked worktree), holding
-// adapter.json, profile.md, last-run.json, router.lock. Legacy .deploy-it/adapter.json is read (never written).
+// adapter.json, profile.md, last-run.json, router.lock. Decided by lib/do-it-paths.mjs (one-home CONTRACT 5):
+// a project whose .do-it/deploy/ is empty and that still has .deploy-it/ reads AND writes .deploy-it/, with a notice.
 //
 // Adapter (deploy-it-adapter/1): { schema, lock?, legs: [{name, command, verify, rollback, risk, lock?, needs?, target?}] }
 // LEG line (one JSON line per leg on stdout): {leg, state, evidence, sha256}
@@ -19,6 +20,7 @@ import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync, readdir
 import { dirname, resolve, join, relative, basename, sep } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { doItHome, stageDirActive, stageNotice, heldLock } from './lib/do-it-paths.mjs';
 
 export const SCHEMA = 'deploy-it-adapter/1';
 export const STATES = ['DEPLOYED_VERIFIED', 'DEPLOYED_UNVERIFIED', 'HELD', 'FAILED', 'NEEDS_HUMAN'];
@@ -114,12 +116,9 @@ export function runDeploy(adapter, env = {}, { afterRollback = false, locks = []
 }
 
 // ---------- it-result/1 ----------
-export function resolveDoItHome({ cwd = process.cwd(), env = process.env } = {}) {
-  if (env.DO_IT_HOME) return env.DO_IT_HOME;
-  let common;
-  try { common = resolve(cwd, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()); }
-  catch { return resolve(cwd, '.do-it'); } // not a git repo: the current directory is the project
-  return resolve(dirname(common), '.do-it');
+// The do-it home (results/ lives here). Anchor rules (DO_IT_PROJECT_DIR, DO_IT_HOME, worktrees) are the resolver's.
+export function resolveDoItHome({ cwd = process.cwd(), env = process.env, project } = {}) {
+  return doItHome({ cwd, env, project });
 }
 
 export function buildItResult(outcome, { runId = randomUUID(), headSha = null } = {}) {
@@ -157,38 +156,40 @@ export function writeItResult(result, home) {
 
 
 // ---------- deploy home (one home: .do-it/deploy) ----------
-export const VERSION = '1.2.0';
-const LEGACY_DIR = '.deploy-it';
+export const VERSION = '1.3.0';
 
 function gitTop(cwd) {
   try { return execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; }
 }
 
-// $DO_IT_HOME/deploy if set (an empty value counts as unset), else {repo}/.do-it/deploy.
-export function resolveDeployDir({ cwd = process.cwd(), env = process.env } = {}) {
-  return join(resolveDoItHome({ cwd, env }), 'deploy');
+// The ONE deploy folder readers and writers use (CONTRACT 5): .do-it/deploy, or the legacy .deploy-it while the new
+// folder holds nothing. `project` is only for a repo the caller named explicitly; never forward the host's project dir.
+export function deployActive({ cwd = process.cwd(), env = process.env, project } = {}) {
+  return stageDirActive('deploy', { cwd, env, project });
+}
+export function resolveDeployDir(opts = {}) {
+  return deployActive(opts).dir;
 }
 
-// --adapter wins; else the deploy home; else READ-ONLY fallback to legacy .deploy-it/adapter.json.
-// stateDir is where last-run.json goes: next to an explicit adapter, otherwise the deploy home. Never .deploy-it/.
-export function resolveAdapter({ adapter, cwd = process.cwd(), env = process.env } = {}) {
-  const deployDir = resolveDeployDir({ cwd, env });
-  const legacyState = (p) => basename(dirname(p)) === LEGACY_DIR;
+// A router.lock in the new OR the legacy folder holds the deploy.
+export function heldRouterLock({ cwd = process.cwd(), env = process.env, project } = {}) {
+  return heldLock('deploy', 'router.lock', { cwd, env, project });
+}
+
+// --adapter wins; else the active deploy folder. stateDir is where last-run.json goes: next to an explicit adapter,
+// otherwise the active deploy folder (so a project still on .deploy-it/ keeps all of its files there).
+export function resolveAdapter({ adapter, cwd = process.cwd(), env = process.env, project } = {}) {
+  const active = deployActive({ cwd, env, project });
+  const deployDir = active.dir;
+  const notice = stageNotice(active) ?? undefined;
   if (adapter) {
     const path = resolve(cwd, adapter);
-    return { path, source: 'flag', deployDir, stateDir: legacyState(path) ? deployDir : dirname(path) };
+    const legacyName = basename(dirname(path)) === '.deploy-it' && dirname(path) !== deployDir;
+    return { path, source: 'flag', deployDir, stateDir: legacyName ? deployDir : dirname(path) };
   }
-  const home = join(deployDir, 'adapter.json');
-  if (existsSync(home)) return { path: home, source: 'home', deployDir, stateDir: deployDir };
-  const roots = [...new Set([gitTop(cwd), cwd].filter(Boolean))];
-  for (const r of roots) {
-    const legacy = join(r, LEGACY_DIR, 'adapter.json');
-    if (existsSync(legacy)) {
-      return { path: legacy, source: 'legacy', deployDir, stateDir: deployDir, legacyStateFile: join(r, LEGACY_DIR, 'last-run.json'),
-        notice: `deploy-it: using legacy ${relative(cwd, legacy) || legacy}; move it to ${relative(cwd, home) || home} (deploy-it never writes to ${LEGACY_DIR}/)` };
-    }
-  }
-  return { path: home, source: 'missing', deployDir, stateDir: deployDir };
+  const path = join(deployDir, 'adapter.json');
+  if (existsSync(path)) return { path, source: active.legacy ? 'legacy' : 'home', deployDir, stateDir: deployDir, ...(notice ? { notice } : {}) };
+  return { path, source: 'missing', deployDir, stateDir: deployDir, ...(notice ? { notice } : {}) };
 }
 
 // ---------- secrets guard ----------
@@ -403,8 +404,8 @@ export function checkStale(profileData, root) {
   return { stale: changed.length > 0 || added.length > 0, changed, added };
 }
 
-export function status({ adapter, cwd = process.cwd(), env = process.env } = {}) {
-  const a = resolveAdapter({ adapter, cwd, env });
+export function status({ adapter, cwd = process.cwd(), env = process.env, project } = {}) {
+  const a = resolveAdapter({ adapter, cwd, env, project });
   const root = gitTop(cwd) ?? cwd;
   const profilePath = join(a.deployDir, 'profile.md');
   const out = { schema: 'deploy-it-status/1', version: VERSION, deploy_dir: a.deployDir, adapter: { path: a.path, source: a.source }, profile: { path: profilePath, exists: existsSync(profilePath) } };
@@ -497,12 +498,13 @@ export function validateSetup(setup, root) {
 }
 
 // verifiedBy: an OKF actor (e.g. "human:<handle>") passed ONLY when the user explicitly confirmed the profile.
-export function init(setup, { cwd = process.cwd(), env = process.env, force = false, now, verifiedBy = null } = {}) {
+export function init(setup, { cwd = process.cwd(), env = process.env, project, force = false, now, verifiedBy = null } = {}) {
   const root = gitTop(cwd) ?? cwd;
   const errors = validateSetup(setup, root);
   if (verifiedBy != null && (typeof verifiedBy !== 'string' || !/^\S+$/.test(verifiedBy) || looksSecret(verifiedBy))) errors.push('--verified-by must be a single actor token such as human:<handle>');
   if (errors.length) return { ok: false, errors };
-  const dir = resolveDeployDir({ cwd, env });
+  const active = deployActive({ cwd, env, project });
+  const dir = active.dir; // a project still on .deploy-it/ gets its profile there
   const adapterPath = join(dir, 'adapter.json'); const profilePath = join(dir, 'profile.md');
   if (!force && (existsSync(adapterPath) || existsSync(profilePath))) return { ok: false, errors: [`${dir} already has a profile; pass --force (reconfigure) to replace it`] };
   const profile = renderProfile(setup, { root, now, verifiedBy });
@@ -512,7 +514,7 @@ export function init(setup, { cwd = process.cwd(), env = process.env, force = fa
   const put = (f, s) => { const t = `${f}.tmp-${process.pid}`; writeFileSync(t, s); renameSync(t, f); };
   put(adapterPath, JSON.stringify(setup.adapter, null, 2) + '\n');
   put(profilePath, profile);
-  return { ok: true, adapter: adapterPath, profile: profilePath, warnings: pv.warnings };
+  return { ok: true, adapter: adapterPath, profile: profilePath, warnings: pv.warnings, ...(stageNotice(active) ? { notice: stageNotice(active) } : {}) };
 }
 
 // ---------- CLI ----------
@@ -538,7 +540,7 @@ function main(argv) {
 
   if (cmd === 'status') {
     const s = status({ adapter: opt('--adapter') });
-    if (s.notice) console.error(s.notice);
+    if (s.notice) console.error(`deploy-it: ${s.notice}`);
     if (s.next === 'reconfigure-suggested') console.error('deploy-it: deploy inputs changed since the profile was generated; consider /deploy-it --reconfigure');
     console.log(JSON.stringify(s, null, 2));
     return 0;
@@ -552,13 +554,14 @@ function main(argv) {
     if (flag('--verified-by') && (!vb || vb.startsWith('--'))) { console.error('--verified-by needs an actor, e.g. human:<handle>'); return 64; }
     const r = init(setup, { force: flag('--force'), verifiedBy: vb ?? null });
     if (!r.ok) { for (const e of r.errors) console.error(`invalid: ${e}`); return 1; }
+    if (r.notice) console.error(`deploy-it: ${r.notice}`);
     for (const w of r.warnings) console.error(`warning: ${w}`);
     console.log(JSON.stringify({ ok: true, adapter: r.adapter, profile: r.profile }));
     return 0;
   }
 
   const a = resolveAdapter({ adapter: opt('--adapter') });
-  if (a.notice) console.error(a.notice);
+  if (a.notice) console.error(`deploy-it: ${a.notice}`);
   if (a.source === 'missing') {
     console.error(`deploy-it: no adapter at ${a.path}. Run the first-run setup (/deploy-it) to create one; nothing was deployed.`);
     // As the do-it stage (DO_IT_HOME set or --result): leave a needs_human it-result so the conductor asks the owner.
@@ -593,14 +596,15 @@ function main(argv) {
   const after = flag('--after-rollback');
   if (after) {
     let prev = null;
-    for (const f of [stateFile, a.legacyStateFile].filter(Boolean)) { try { prev = JSON.parse(readFileSync(f, 'utf8')); break; } catch { /* next */ } }
+    for (const f of [stateFile]) { try { prev = JSON.parse(readFileSync(f, 'utf8')); break; } catch { /* next */ } }
     if (prev?.status !== 'ROLLED_BACK') { console.error(`--after-rollback requires last run ROLLED_BACK, found ${prev?.status ?? 'none'}`); return 1; }
   }
-  // The deploy home's router.lock is always honored for home/legacy adapters, and a relative ".do-it/deploy/..."
-  // lock resolves into the deploy home, so linked worktrees and DO_IT_HOME share one lock.
+  // A router.lock in the new or the legacy folder is always honored for home/legacy adapters, and a relative
+  // ".do-it/deploy/..." (or ".deploy-it/...") lock resolves into the deploy folder, so worktrees and DO_IT_HOME share one lock.
   const locks = [];
-  if (a.source !== 'flag') locks.push(join(a.deployDir, 'router.lock'));
-  if (typeof adapter.lock === 'string' && /^\.do-it\/deploy\//.test(adapter.lock)) locks.push(join(a.deployDir, adapter.lock.slice('.do-it/deploy/'.length)));
+  if (a.source !== 'flag') locks.push(heldRouterLock() ?? join(a.deployDir, 'router.lock'));
+  const rel = typeof adapter.lock === 'string' ? adapter.lock.match(/^\.(?:do-it\/deploy|deploy-it)\/(.+)$/) : null;
+  if (rel) locks.push(heldLock('deploy', rel[1], {}) ?? join(a.deployDir, rel[1]));
   const out = runDeploy(adapter, {}, { afterRollback: after, locks });
   for (const r of out.results) console.log(JSON.stringify(r.line));
   console.log(JSON.stringify({ run: out.status, trail: out.trail, rolled_back: out.rolled ?? [] }));

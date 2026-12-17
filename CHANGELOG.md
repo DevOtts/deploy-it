@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 — 2026-12-17
+
+- **One home.** The deploy folder is now decided by the shared do-it path resolver, vendored byte-identical at `plugins/deploy-it/skills/deploy-it/scripts/lib/do-it-paths.mjs` (resolver 1.3.0; golden vectors and sha256 pins under `tests/`). The rule is per folder: while `.do-it/deploy/` holds nothing and `.deploy-it/` exists, deploy-it reads and writes `.deploy-it/` (adapter, profile, `last-run.json`, first-run setup), with a one-line notice on stderr. Once `.do-it/deploy/` holds an entry it is the only folder used; an empty one does not flip a project. This replaces the 1.2.0 read-only legacy fallback, which split a project across two folders.
+- **Locks.** A `router.lock` in `.do-it/deploy/` or `.deploy-it/` holds the deploy.
+- **Project anchor.** `DO_IT_PROJECT_DIR` anchors only when the working directory is outside git or in the same repository; a different repository under the working directory keeps its own deploy folder. `--adapter` still overrides.
+- Tests: grep gate (no non-legacy write path names `.deploy-it`), legacy-only, new-only, both, empty new folder, locks in either place, non-git parent project directory.
+
 ## 1.2.0 — 2026-12-17
 
 - **First-run setup.** With no adapter (or on `--reconfigure`), the skill runs a setup instead of deploying. It discovers deploy evidence in the repo, asks only the gaps in one batched interview, writes the adapter and a profile, and dry-runs the verify commands. Nothing deploys during setup. With no human available (unattended do-it), the run stops as `NEEDS_HUMAN`.
