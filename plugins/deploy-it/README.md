@@ -1,6 +1,6 @@
 # deploy-it
 
-Deploy as ordered, verified, reversible legs declared in `.deploy-it/adapter.json`: router lock first, canary first, adversarial re-read verify, reverse-order rollback cascade, and an `it-result/1` file for do-it.
+Deploy as ordered, verified, reversible legs declared in `.do-it/deploy/adapter.json` (written by a first-run setup interview that deploys nothing): router lock first, canary first, adversarial re-read verify, reverse-order rollback cascade, and an `it-result/1` file for do-it.
 
 ## Install
 
