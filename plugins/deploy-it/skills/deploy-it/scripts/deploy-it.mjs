@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// deploy-it leg runner. Zero dependencies. Core is engine-agnostic: every target lives in the adapter.
+// deploy-it leg runner. Zero dependencies. Core is target-agnostic: every target lives in the adapter.
 //
 //   node deploy-it.mjs validate [--adapter F]
 //   node deploy-it.mjs run      [--adapter F] [--after-rollback] [--result]

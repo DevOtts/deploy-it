@@ -1,7 +1,7 @@
 ---
 name: deploy-it
-description: "Deploy as an ordered list of legs declared in data, not in prose. Reads .deploy-it/adapter.json (deploy-it-adapter/1), takes the router lock first, runs the lowest-risk canary leg first, then every declared leg; each leg returns one LEG line {leg, state, evidence, sha256} and is verified by an adversarial re-read in a fresh process. If some legs pass and one fails, passed legs are rolled back in reverse order (DEPLOYING, PARTIAL_FAILURE, ROLLED_BACK, or ESCALATED if a rollback fails). Engine-specific steps live only in an adapter, never in the core. Use when the user says \"/deploy-it\", \"deploy it\", \"ship to prod\", \"run the deploy legs\", \"roll back the deploy\", or when do-it reaches its deploy stage."
-version: 1.0.0
+description: "Deploy as an ordered list of legs declared in data, not in prose. Reads .deploy-it/adapter.json (deploy-it-adapter/1), takes the router lock first, runs the lowest-risk canary leg first, then every declared leg; each leg returns one LEG line {leg, state, evidence, sha256} and is verified by an adversarial re-read in a fresh process. If some legs pass and one fails, passed legs are rolled back in reverse order (DEPLOYING, PARTIAL_FAILURE, ROLLED_BACK, or ESCALATED if a rollback fails). Target-specific steps live only in an adapter, never in the core. Use when the user says \"/deploy-it\", \"deploy it\", \"ship to prod\", \"run the deploy legs\", \"roll back the deploy\", or when do-it reaches its deploy stage."
+version: 1.1.0
 license: MIT
 author: DevOtts
 author_url: https://github.com/DevOtts
@@ -42,7 +42,7 @@ With `--result` (or when `DO_IT_HOME` is set) the runner writes `it-result/1` at
 
 Report only what a leg line proves. UNVERIFIED is not VERIFIED; HELD is not a failure to retry in a loop. Show the user the LEG lines and the trail.
 
-See `examples/engine-adapter.example.json` for a worked adapter.
+See `examples/web-app-adapter.example.json` for a worked adapter.
 
 ---
 _Authored by [DevOtts](https://github.com/DevOtts)._
