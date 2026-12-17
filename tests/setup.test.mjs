@@ -19,7 +19,7 @@ const gitRepo = (files = {}) => { const r = tmp(); spawnSync('git', ['init', '-q
 const NOHOME = { DO_IT_HOME: '' };
 const leg = (name, o = {}) => ({ name, command: 'true', verify: 'echo ok', rollback: 'true', risk: 'low', ...o });
 const ad = (...legs) => ({ schema: 'deploy-it-adapter/1', legs });
-const cli = (args, cwd, env = {}) => spawnSync('node', [SCRIPT, ...args], { cwd, encoding: 'utf8', env: { ...process.env, DO_IT_HOME: '', ...env } });
+const cli = (args, cwd, env = {}) => spawnSync('node', [SCRIPT, ...args], { cwd, encoding: 'utf8', env: { ...process.env, DO_IT_HOME: '', DO_IT_PROJECT_DIR: '', ...env } });
 
 // Tiny dependency-free OKF check, independent of the runner's parser: frontmatter opens on line 1,
 // closes with ---, and carries a non-empty `type`.
@@ -83,35 +83,77 @@ test('deploy home resolution', async (t) => {
   });
 });
 
-test('legacy .deploy-it fallback is read-only', async (t) => {
-  await t.test('legacy adapter is used with a migration notice', () => {
+test('legacy .deploy-it is per-directory: read AND written while .do-it/deploy holds nothing', async (t) => {
+  await t.test('legacy-only: adapter read from .deploy-it with a migration notice, state stays there', () => {
     const r = gitRepo({ '.deploy-it/adapter.json': JSON.stringify(ad(leg('a'))) });
     const a = resolveAdapter({ cwd: r, env: NOHOME });
-    assert.equal(a.source, 'legacy'); assert.match(a.notice, /legacy .*move it to .*\.do-it\/deploy\/adapter\.json/);
-    assert.equal(a.stateDir, join(r, '.do-it/deploy'));
+    assert.equal(a.source, 'legacy'); assert.equal(a.path, join(r, '.deploy-it/adapter.json'));
+    assert.equal(a.stateDir, join(r, '.deploy-it')); assert.equal(a.deployDir, join(r, '.deploy-it'));
+    assert.match(a.notice, /legacy folder .*\.deploy-it in use — run do-it migrate/);
   });
-  await t.test('run with a legacy adapter: notice on stderr, stdout stays JSON lines, nothing written to .deploy-it/', () => {
+  await t.test('run on legacy-only: notice on stderr, stdout stays JSON lines, last-run.json lands in .deploy-it, nothing in .do-it/deploy', () => {
     const r = gitRepo({ '.deploy-it/adapter.json': JSON.stringify(ad(leg('a'))) });
     const p = cli(['run'], r);
-    assert.equal(p.status, 0); assert.match(p.stderr, /legacy/);
+    assert.equal(p.status, 0); assert.match(p.stderr, /legacy folder/);
     for (const l of p.stdout.trim().split('\n')) JSON.parse(l);
-    assert.deepEqual(readdirSync(join(r, '.deploy-it')), ['adapter.json']);
-    assert.ok(existsSync(join(r, '.do-it/deploy/last-run.json')));
+    assert.deepEqual(readdirSync(join(r, '.deploy-it')).sort(), ['adapter.json', 'last-run.json']);
+    assert.equal(existsSync(join(r, '.do-it/deploy')), false);
   });
-  await t.test('--after-rollback reads a legacy last-run.json but writes only the new home', () => {
+  await t.test('--after-rollback reads AND rewrites the legacy last-run.json', () => {
     const r = gitRepo({ '.deploy-it/adapter.json': JSON.stringify(ad(leg('a'))), '.deploy-it/last-run.json': JSON.stringify({ status: 'ROLLED_BACK' }) });
     const p = cli(['run', '--after-rollback'], r);
     assert.equal(p.status, 0); assert.match(p.stdout, /"trail":\["ROLLED_BACK","DEPLOYING"\]/);
-    assert.equal(readFileSync(join(r, '.deploy-it/last-run.json'), 'utf8'), JSON.stringify({ status: 'ROLLED_BACK' }));
+    assert.equal(JSON.parse(readFileSync(join(r, '.deploy-it/last-run.json'), 'utf8')).status, 'DEPLOYING');
+    assert.equal(existsSync(join(r, '.do-it/deploy')), false);
   });
-  await t.test('an explicit --adapter inside .deploy-it/ still writes state to the new home', () => {
+  await t.test('an explicit --adapter inside the active .deploy-it/ keeps state there', () => {
     const r = gitRepo({ '.deploy-it/adapter.json': JSON.stringify(ad(leg('a'))) });
     assert.equal(cli(['run', '--adapter', '.deploy-it/adapter.json'], r).status, 0);
-    assert.deepEqual(readdirSync(join(r, '.deploy-it')), ['adapter.json']);
+    assert.ok(existsSync(join(r, '.deploy-it/last-run.json'))); assert.equal(existsSync(join(r, '.do-it/deploy')), false);
   });
-  await t.test('new home wins over legacy', () => {
+  await t.test('explicit --adapter elsewhere keeps its own directory for state', () => {
+    const r = gitRepo({ 'custom/a.json': JSON.stringify(ad(leg('a'))) });
+    assert.equal(cli(['run', '--adapter', 'custom/a.json'], r).status, 0);
+    assert.ok(existsSync(join(r, 'custom/last-run.json')));
+  });
+  await t.test('new-only: reads and writes .do-it/deploy, no notice', () => {
+    const r = gitRepo({ '.do-it/deploy/adapter.json': JSON.stringify(ad(leg('new'))) });
+    const p = cli(['run'], r); assert.equal(p.status, 0); assert.doesNotMatch(p.stderr, /legacy/);
+    assert.ok(existsSync(join(r, '.do-it/deploy/last-run.json')));
+  });
+  await t.test('both present: the new folder wins, no notice, legacy untouched', () => {
     const r = gitRepo({ '.deploy-it/adapter.json': JSON.stringify(ad(leg('old'))), '.do-it/deploy/adapter.json': JSON.stringify(ad(leg('new'))) });
     const p = cli(['run'], r); assert.match(p.stdout, /"leg":"new"/); assert.doesNotMatch(p.stderr, /legacy/);
+    assert.deepEqual(readdirSync(join(r, '.deploy-it')), ['adapter.json']);
+  });
+  await t.test('an EMPTY .do-it/deploy does not flip a legacy project', () => {
+    const r = gitRepo({ '.deploy-it/adapter.json': JSON.stringify(ad(leg('old'))) }); mkdirSync(join(r, '.do-it/deploy'), { recursive: true });
+    const p = cli(['run'], r); assert.match(p.stdout, /"leg":"old"/); assert.match(p.stderr, /legacy folder/);
+    assert.deepEqual(readdirSync(join(r, '.do-it/deploy')), []); assert.ok(existsSync(join(r, '.deploy-it/last-run.json')));
+  });
+  await t.test('init on a legacy project writes the profile into .deploy-it/', () => {
+    const r = gitRepo({ '.deploy-it/note.txt': 'x', 'README.md': '# app\n' });
+    const res = init({ adapter: ad(leg('a')), profile: { title: 't', description: 'd', body: 'body' }, sources: [{ id: 'r', resource: 'README.md' }] }, { cwd: r, env: NOHOME });
+    assert.equal(res.ok, true, JSON.stringify(res));
+    assert.equal(res.adapter, join(r, '.deploy-it/adapter.json')); assert.ok(existsSync(join(r, '.deploy-it/profile.md')));
+    assert.equal(existsSync(join(r, '.do-it/deploy')), false); assert.match(res.notice, /legacy folder/);
+  });
+  await t.test('status reports the active (legacy) deploy_dir and the notice', () => {
+    const r = gitRepo({ '.deploy-it/adapter.json': JSON.stringify(ad(leg('a'))) });
+    const s = status({ cwd: r, env: NOHOME });
+    assert.equal(s.deploy_dir, join(r, '.deploy-it')); assert.match(s.notice, /legacy folder/);
+  });
+  await t.test('DO_IT_PROJECT_DIR naming a non-git parent while cwd is in a repo under it: that repo is the project', () => {
+    const parent = tmp(); const repo = join(parent, 'app'); mkdirSync(repo); spawnSync('git', ['init', '-q'], { cwd: repo });
+    put(repo, { '.deploy-it/adapter.json': JSON.stringify(ad(leg('a'))) });
+    const a = resolveAdapter({ cwd: repo, env: { DO_IT_HOME: '', DO_IT_PROJECT_DIR: parent } });
+    assert.equal(a.path, join(repo, '.deploy-it/adapter.json'));
+    assert.equal(resolveDeployDir({ cwd: repo, env: { DO_IT_HOME: '', DO_IT_PROJECT_DIR: parent } }), join(repo, '.deploy-it'));
+    assert.equal(existsSync(join(parent, '.do-it')), false);
+  });
+  await t.test('DO_IT_PROJECT_DIR naming another repo does not capture cwd (A5)', () => {
+    const a = gitRepo({ '.do-it/deploy/adapter.json': JSON.stringify(ad(leg('a'))) }); const b = gitRepo();
+    assert.equal(resolveDeployDir({ cwd: b, env: { DO_IT_HOME: '', DO_IT_PROJECT_DIR: a } }), join(b, '.do-it/deploy'));
   });
 });
 
@@ -129,6 +171,31 @@ test('the deploy home router.lock is shared', async (t) => {
     assert.equal(cli(['run'], wt).status, 0); // not held yet: the worktree uses the main checkout's home
     put(main, { '.do-it/deploy/router.lock': '' });
     const p = cli(['run'], wt); assert.equal(p.status, 3, p.stdout + p.stderr);
+  });
+});
+
+test('router.lock in either location blocks', async (t) => {
+  await t.test('lock in .do-it/deploy blocks a run whose adapter is on .deploy-it', () => {
+    const r = gitRepo({ '.deploy-it/adapter.json': JSON.stringify(ad(leg('a', { command: 'touch ran' }))) });
+    put(r, { '.do-it/deploy/router.lock': '' });
+    // the new folder holds only a lock, so it is "in use" and the adapter is not found there: setup, never a deploy
+    assert.notEqual(cli(['run'], r).status, 0); assert.equal(existsSync(join(r, 'ran')), false);
+  });
+  await t.test('lock in .deploy-it blocks a legacy run', () => {
+    const r = gitRepo({ '.deploy-it/adapter.json': JSON.stringify(ad(leg('a', { command: 'touch ran' }))), '.deploy-it/router.lock': '' });
+    assert.equal(cli(['run'], r).status, 3); assert.equal(existsSync(join(r, 'ran')), false);
+  });
+  await t.test('lock in .deploy-it blocks a run on the new folder', () => {
+    const r = gitRepo({ '.do-it/deploy/adapter.json': JSON.stringify(ad(leg('a', { command: 'touch ran' }))), '.deploy-it/router.lock': '' });
+    assert.equal(cli(['run'], r).status, 3); assert.equal(existsSync(join(r, 'ran')), false);
+  });
+  await t.test('lock in .do-it/deploy blocks a run on the new folder', () => {
+    const r = gitRepo({ '.do-it/deploy/adapter.json': JSON.stringify(ad(leg('a', { command: 'touch ran' }))), '.do-it/deploy/router.lock': '' });
+    assert.equal(cli(['run'], r).status, 3);
+  });
+  await t.test('--verify-only ignores locks (read-only)', () => {
+    const r = gitRepo({ '.deploy-it/adapter.json': JSON.stringify(ad(leg('a'))), '.deploy-it/router.lock': '' });
+    assert.equal(cli(['run', '--verify-only'], r).status, 0);
   });
 });
 
@@ -353,9 +420,9 @@ test('OKF checker and parser', async (t) => {
     assert.ok(validateProfile('---\ntitle: x\n---\n').errors.some((e) => /type/.test(e)));
   });
   await t.test('parses hand-written block YAML too', () => {
-    const fm = parseFrontmatter('---\ntype: Deploy Profile\ntags: [deploy, web]\ngenerated:\n  by: deploy-it/1.2.0\n  at: "2026-12-17T00:00:00Z"\nsources:\n  - id: pkg\n    resource: /package.json\n---\nbody [^pkg]\n');
+    const fm = parseFrontmatter('---\ntype: Deploy Profile\ntags: [deploy, web]\ngenerated:\n  by: deploy-it/1.3.0\n  at: "2026-12-17T00:00:00Z"\nsources:\n  - id: pkg\n    resource: /package.json\n---\nbody [^pkg]\n');
     assert.equal(fm.data.type, 'Deploy Profile'); assert.deepEqual(fm.data.tags, ['deploy', 'web']);
-    assert.deepEqual(fm.data.generated, { by: 'deploy-it/1.2.0', at: '2026-12-17T00:00:00Z' });
+    assert.deepEqual(fm.data.generated, { by: 'deploy-it/1.3.0', at: '2026-12-17T00:00:00Z' });
     assert.deepEqual(fm.data.sources, [{ id: 'pkg', resource: '/package.json' }]);
   });
   await t.test('unknown non x-deploy-it keys are warnings, not errors', () => {
@@ -406,9 +473,9 @@ test('later runs: staleness suggests --reconfigure', async (t) => {
   });
 });
 
-test('version 1.2.0 is recorded everywhere', () => {
+test('version 1.3.0 is recorded everywhere', () => {
   const j = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'));
-  assert.equal(VERSION, '1.2.0');
+  assert.equal(VERSION, '1.3.0');
   assert.equal(j('package.json').version, VERSION);
   assert.equal(j('plugins/deploy-it/.claude-plugin/plugin.json').version, VERSION);
   assert.equal(j('.claude-plugin/marketplace.json').plugins[0].version, VERSION);
