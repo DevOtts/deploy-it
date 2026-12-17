@@ -1,7 +1,7 @@
 ---
 name: deploy-it
 description: "Deploy as an ordered list of legs declared in data, not in prose. First run in a project (no adapter yet, or --reconfigure): a setup interview reads the repo (package.json, Dockerfile/compose, vercel/netlify/fly/railway configs, k8s/helm/terraform, Makefile, CI workflows, deploy scripts, existing .claude/skills/*deploy*), asks only the gaps in one batch, writes .do-it/deploy/adapter.json (deploy-it-adapter/1) and an OKF profile.md, then dry-runs only the verify commands; nothing deploys during setup. Later runs reuse the profile: router lock first, lowest-risk canary leg first, then every leg; each leg returns one LEG line {leg, state, evidence, sha256} and is verified by an adversarial re-read in a fresh process. If some legs pass and one fails, passed legs roll back in reverse order (DEPLOYING, PARTIAL_FAILURE, ROLLED_BACK, or ESCALATED). Target-specific steps live only in the adapter, never in the core. Use when the user says \"/deploy-it\", \"deploy it\", \"ship to prod\", \"set up deploys for this project\", \"reconfigure the deploy\", \"run the deploy legs\", \"roll back the deploy\", or when do-it reaches its deploy stage."
-version: 1.2.0
+version: 1.3.0
 license: MIT
 author: DevOtts
 author_url: https://github.com/DevOtts
@@ -17,7 +17,7 @@ A deploy is data: an ordered list of legs in the project's adapter. This skill n
 
 The deploy home is `$DO_IT_HOME/deploy` when `DO_IT_HOME` is set, else `<repo>/.do-it/deploy` (in a linked worktree, the main checkout's `.do-it/`). It holds `adapter.json`, `profile.md`, `last-run.json` and, by convention, `router.lock`. `--adapter <path>` overrides the adapter path.
 
-Legacy: if the home has no adapter but `.deploy-it/adapter.json` exists, the runner reads it and prints a one-line notice (stderr) suggesting the move. It never writes to `.deploy-it/`. Offer the user the move to `.do-it/deploy/adapter.json`; do not do it unasked.
+Projects not yet migrated keep their old folder (`.deploy-it/`) until `do-it migrate`; the runner picks the right one. The rule is per folder: while `.do-it/deploy/` holds nothing and `.deploy-it/` exists, the runner reads AND writes `.deploy-it/` (adapter, profile, `last-run.json`, and a first-run setup too) and prints a one-line notice on stderr. As soon as `.do-it/deploy/` holds an entry, it is the only folder used. A `router.lock` in either folder holds the deploy. Never move files between the two by hand; `do-it migrate` does that.
 
 ## Step 0: decide setup or run
 
