@@ -102,6 +102,10 @@ node $S run --verify-only      # run only the verify commands; deploys nothing
 node $S run --result           # deploy
 ```
 
+## Where files go
+
+Everything deploy-it keeps for a project lives in one folder: `.do-it/deploy/` (`adapter.json`, `profile.md`, `last-run.json`, `router.lock`), or `$DO_IT_HOME/deploy` when `DO_IT_HOME` is set. In a linked worktree it is the main checkout's folder. Projects not yet migrated keep their old `.deploy-it/` until `do-it migrate`: while `.do-it/deploy/` holds nothing, deploy-it reads and writes `.deploy-it/` and prints a one-line notice. A lock in either folder holds the deploy. `--adapter <path>` overrides the adapter and keeps `last-run.json` next to it.
+
 ## How it works
 
 ```
