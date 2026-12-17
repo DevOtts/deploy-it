@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { validateAdapter, runLeg, runDeploy, buildItResult, writeItResult, resolveDoItHome, EXIT, STATES } from '../plugins/deploy-it/skills/deploy-it/scripts/deploy-it.mjs';
 
 const SCRIPT = new URL('../plugins/deploy-it/skills/deploy-it/scripts/deploy-it.mjs', import.meta.url).pathname;
-const EXAMPLE = new URL('../plugins/deploy-it/skills/deploy-it/examples/engine-adapter.example.json', import.meta.url).pathname;
+const EXAMPLE = new URL('../plugins/deploy-it/skills/deploy-it/examples/web-app-adapter.example.json', import.meta.url).pathname;
 const tmp = () => mkdtempSync(join(tmpdir(), 'deploy-it-'));
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const leg = (name, o = {}) => ({ name, command: 'true', verify: 'echo ok', rollback: 'true', risk: 'low', ...o });
