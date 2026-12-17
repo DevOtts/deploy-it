@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" role="img" aria-labelledby="t d">
+  <title id="t">deploy-it flow</title>
+  <desc id="d">An adapter declares ordered legs. A router lock is checked, then the canary leg, image leg and rollout leg run, each verified by a fresh re-read. If a later leg fails, passed legs are rolled back in reverse order.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#d1495b"/></marker>
+  </defs>
+  <style>
+    text{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;fill:#8b949e;font-size:14px}
+    .h{font-size:16px;font-weight:700;fill:#2f81f7}
+    .s{font-size:12px}
+    .b{fill:none;stroke:#8b949e;stroke-width:1.5}
+    .ok{fill:none;stroke:#2da44e;stroke-width:2}
+    .bad{fill:none;stroke:#d1495b;stroke-width:2}
+    .ln{stroke:#8b949e;stroke-width:1.5;fill:none}
+    .rb{stroke:#d1495b;stroke-width:2;fill:none;stroke-dasharray:6 4}
+  </style>
+  <text x="480" y="30" text-anchor="middle" class="h">deploy-it: legs, verify, rollback</text>
+
+  <rect class="b" x="20" y="60" width="140" height="70" rx="10"/>
+  <text x="90" y="88" text-anchor="middle">adapter.json</text>
+  <text x="90" y="108" text-anchor="middle" class="s">legs declared as data</text>
+
+  <rect class="b" x="200" y="60" width="140" height="70" rx="10"/>
+  <text x="270" y="88" text-anchor="middle">router lock</text>
+  <text x="270" y="108" text-anchor="middle" class="s">held? every leg HELD</text>
+
+  <rect class="ok" x="380" y="60" width="150" height="70" rx="10"/>
+  <text x="455" y="88" text-anchor="middle">1  canary</text>
+  <text x="455" y="108" text-anchor="middle" class="s">lowest risk first</text>
+
+  <rect class="ok" x="570" y="60" width="150" height="70" rx="10"/>
+  <text x="645" y="88" text-anchor="middle">2  image</text>
+  <text x="645" y="108" text-anchor="middle" class="s">NEEDS_HUMAN if no creds</text>
+
+  <rect class="bad" x="760" y="60" width="150" height="70" rx="10"/>
+  <text x="835" y="88" text-anchor="middle">3  rollout</text>
+  <text x="835" y="108" text-anchor="middle" class="s">digest mismatch: FAILED</text>
+
+  <path class="ln" d="M160 95H196" marker-end="url(#a)"/>
+  <path class="ln" d="M340 95H376" marker-end="url(#a)"/>
+  <path class="ln" d="M530 95H566" marker-end="url(#a)"/>
+  <path class="ln" d="M720 95H756" marker-end="url(#a)"/>
+
+  <rect class="b" x="380" y="170" width="530" height="56" rx="10"/>
+  <text x="645" y="195" text-anchor="middle">verify: a fresh process re-reads the target</text>
+  <text x="645" y="214" text-anchor="middle" class="s">the claimed sha256 must equal the observed one, or the leg is FAILED</text>
+  <path class="ln" d="M455 130V166" marker-end="url(#a)"/>
+  <path class="ln" d="M645 130V166" marker-end="url(#a)"/>
+  <path class="ln" d="M835 130V166" marker-end="url(#a)"/>
+
+  <text x="480" y="270" text-anchor="middle" class="h" style="fill:#d1495b">PARTIAL_FAILURE: rollback cascade, reverse order</text>
+  <rect class="bad" x="760" y="290" width="150" height="50" rx="10"/>
+  <text x="835" y="320" text-anchor="middle" class="s">rollout: nothing to undo</text>
+  <rect class="bad" x="570" y="290" width="150" height="50" rx="10"/>
+  <text x="645" y="320" text-anchor="middle">rollback image</text>
+  <rect class="bad" x="380" y="290" width="150" height="50" rx="10"/>
+  <text x="455" y="320" text-anchor="middle">rollback canary</text>
+  <path class="rb" d="M756 315H724" marker-end="url(#r)"/>
+  <path class="rb" d="M566 315H534" marker-end="url(#r)"/>
+
+  <rect class="b" x="20" y="290" width="300" height="50" rx="10"/>
+  <text x="170" y="311" text-anchor="middle">ROLLED_BACK, or ESCALATED</text>
+  <text x="170" y="329" text-anchor="middle" class="s">if a rollback fails: a human decides</text>
+  <path class="rb" d="M376 315H324" marker-end="url(#r)"/>
+
+  <text x="480" y="380" text-anchor="middle" class="s">Every run ends as an it-result/1 file that do-it reads.</text>
+</svg>
