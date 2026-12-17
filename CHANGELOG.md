@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.2.0 — 2026-12-17
+
+- **First-run setup.** With no adapter (or on `--reconfigure`), the skill runs a setup instead of deploying. It discovers deploy evidence in the repo, asks only the gaps in one batched interview, writes the adapter and a profile, and dry-runs the verify commands. Nothing deploys during setup. With no human available (unattended do-it), the run stops as `NEEDS_HUMAN`.
+- **New home.** Per-project files move to `.do-it/deploy/`: `adapter.json`, `profile.md`, `last-run.json` and `router.lock`. The folder is `$DO_IT_HOME/deploy` when `DO_IT_HOME` is set. A legacy `.deploy-it/adapter.json` is still read, with a one-line migration notice on stderr; deploy-it never writes to `.deploy-it/`. `--adapter` still overrides.
+- **`profile.md` is an OKF v0.3 concept.** It has `type: "Deploy Profile"`, `title`, `description`, `tags`, `generated {by, at}` and `sources [{id, resource}]`, and footnote citations keyed to source ids. It also has `x-deploy-it-inputs [{path, sha256}]` for staleness.
+- **New CLI subcommands** (still zero dependencies):
+  - `status` returns setup, run, fix-adapter or reconfigure-suggested, plus which inputs changed.
+  - `discover [--json]` is a deterministic, read-only scan with `file:line` evidence. It reads credential names only and never opens `.env`.
+  - `init --from SETUP.json [--force]` writes the adapter and profile, stamps the frontmatter, and refuses secret-looking values and non-NAME `needs`.
+  - `run --verify-only` runs only each leg's `verify`. It never runs `command` or `rollback`, and writes no `last-run.json` and no it-result.
+- **Behavior change.** `run` and `validate` with no adapter now exit 2 (needs the setup interview) instead of 1.
+- **Do-it stage, no adapter.** When `DO_IT_HOME` is set or `--result` is given, `run` writes a needs_human it-result with `pending_human: ["deploy-it setup interview required"]`.
+- **`init --verified-by <actor>`** stamps an OKF `verified: {by, at}` event. The skill passes it only when the user explicitly confirms the profile and gives a handle.
+- **Commit `adapter.json` and `profile.md`.** `router.lock` and `last-run.json` stay untracked.
+- The example adapter's lock moves to `.do-it/deploy/router.lock`.
+- **Shared deploy-home lock.** `<deploy home>/router.lock` is always honored, and a relative `.do-it/deploy/...` lock resolves into the deploy home, so linked worktrees share one lock.
+- **Never opens real secret files.** Discovery and the staleness hashes skip real `.env*` files (example env files are still read) and key, tfstate and tfvars files. Secret-looking text echoed from scripts or CI lines is redacted.
+
 ## 1.1.0 — 2026-12-17
 
 - Public release.
